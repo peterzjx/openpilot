@@ -82,6 +82,22 @@ observed low-speed steering (segment `0000000c`: EPS 100 %, angle tracks the com
 The TLX was reverted to `BOSCH_PT_STEER_BYPASS`; the camera-align code remains but is not enabled.
 Remaining limit is TLX EPS authority on sharp/high-torque inputs, not the counter.
 
+## TJA investigation (routes 0000000e-00000012)
+
+TJA was enabled on those routes (`BOSCH_TJA_CONTROL`, flags `39429`). Scanning every segment found
+**no `FAULT_1` / `TMP_FAULT`**. The "LKAS Fault: Restart the car to engage" was `TJA_LOW_SPEED_LOCKOUT`
+(status 1) being classified as a **permanent** fault: `carstate.py` whitelisted that state only for
+the MDX. It appears at standstill/low speed even with `STEER_DOWN_TO_ZERO=0` and lateral inactive, so
+it is a normal EPS state, not a hardware fault.
+
+Fix applied: `TJA_LOW_SPEED_LOCKOUT` is no longer a permanent fault on any `BOSCH_TJA_CONTROL` car,
+and `BOSCH_TJA_CONTROL` is re-enabled on the TLX. This lets TJA be tested without the car latching a
+fault. Whether TJA lifts the ~15 mph EPS floor is the open question — the earlier TJA logs never got a
+clean engaged low-speed window because the false fault aborted it.
+
+Test: low speed, engaged, hands off. If `STEER_CONTROL_ACTIVE=1` below ~15 mph with
+`STEER_DOWN_TO_ZERO=1`, TJA works. If it stays 0, this TLX EPS does not support low-speed TJA.
+
 ## Enable / revert
 
 Predictive is selected per-platform by `HondaFlags.BOSCH_PT_STEER_PREDICTIVE` in
