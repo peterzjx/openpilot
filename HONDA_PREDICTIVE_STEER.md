@@ -1,0 +1,84 @@
+# Honda Bosch predictive PT-bus steering bypass (WIP)
+
+Base stack (the previously tested slowsteer1 combination):
+
+| Repo | Base commit |
+|---|---|
+| `mvl-boston/openpilot` | `926a1c0429f9732fd8d26acfb1bade84b85640c7` |
+| `nkgilley/opendbc` | `8e241edd9252553efef08b8385802024e833b937` |
+| `nkgilley/panda` | `8639e863f6511fadbe319551f43af0f289704d0d` |
+
+## What changed
+
+The original bypass fires its direct-to-EPS `STEERING_CONTROL` (0xE4) on the powertrain
+bus a fixed delay *after* the radar's frame, then stamps `radar_counter + 1`. That is a
+reactive race: when the radar's next frame lands inside the delay window, the radar wins
+and the EPS ignores us. This change adds a predictive mode that fires just *before* the
+radar's next slot instead.
+
+1. **opendbc `car/honda/values.py`**
+   - `HondaFlags.BOSCH_PT_STEER_PREDICTIVE` (65536)
+   - `HondaSafetyFlags.BOSCH_PT_STEER_PREDICTIVE` (512)
+   - `ACURA_TLX_2G` now opts into the predictive flag (it still carries the PT-bypass
+     machinery; only the firmware timing differs).
+
+2. **opendbc `car/honda/interface.py`**
+   - the predictive flag sets safety param 512 with stock ACC (and the 3.5 mph floor,
+     same as the existing PT-bypass flag).
+   - with openpilot longitudinal, neither param is set.
+
+3. **opendbc `car/honda/carcontroller.py`**
+   - required ramp fix: keep accumulating `last_torque` while the PT bypass is
+     intentionally requesting torque (`CC.latActive && vEgo < 21 m/s`), not only while
+     `STEER_CONTROL_ACTIVE` is true. Without this the command is stuck near 76 counts.
+
+4. **opendbc `safety/modes/honda.h`**
+   - accepts safety param 512 and grants the same TX rights as param 256
+     (`0xE4` on bus 0 and bus 1).
+
+5. **panda `board/drivers/can_common.h`**
+   - required delay patch: `HONDA_PT_STEER_BYPASS_DELAY_US` 5000 -> 1000 for the legacy
+     post-RX path.
+   - new predictive scheduler (param 512): estimates the radar's 100 Hz period from
+     counter-advancing `0xE4` RX frames and fires at
+     `last_rx + period - HONDA_PT_STEER_LEAD_US` (400 us nominal, so the radar's
+     controller sees the bus busy and defers).
+   - the phase reference is anchored to the intended slot when the radar's copy arrives
+     right after ours, so the arbitration retry does not push the model late.
+   - lead feedback from `STEER_STATUS.STEER_CONTROL_ACTIVE` (`0x18F` bit 4.3): when we
+     are requesting torque and the EPS is inactive, fire earlier (+50 us); when winning,
+     recede slowly (-5 us). Clamped to 300..2500 us.
+
+The proven param-256 path is unchanged apart from the 1 ms delay.
+
+## Enable / revert
+
+Predictive is selected per-platform by `HondaFlags.BOSCH_PT_STEER_PREDICTIVE` in
+`opendbc/car/honda/values.py`. To fall back to the tested reactive path for the TLX,
+change the `ACURA_TLX_2G` flags back to:
+
+```python
+flags=HondaFlags.BOSCH_ALT_RADAR | HondaFlags.BOSCH_PT_STEER_BYPASS,
+```
+
+and rebuild both opendbc and the panda firmware.
+
+## First test (parked, then closed course only)
+
+1. Parked, ignition on, radar alive: capture 0xE4 on bus 0/1/2 for 30 s and confirm the
+   radar's period and counter cadence. `race_analysis.py` already classifies TX-vs-radar
+   ordering.
+2. Confirm panda health (`p.health()`) shows no bus errors with predictive enabled.
+   Too small a lead shows up as **error frames**, not lost arbitration.
+3. Closed course, no traffic: start at ~25 mph, verify `STEER_STATUS.STEER_CONTROL_ACTIVE`
+   stays high in hands-off stretches at high torque (the old 40-10% acceptance band).
+4. Any `steerUnavailable` / "LKAS Fault: Restart the car to engage" is a stop signal.
+
+## Safety notes
+
+- This only changes *when* the existing bypass frame is transmitted; it does not add new
+  message IDs or touch ACC/AEB behaviour.
+- The AEB-preserving end state (replace only longitudinal while leaving the radar's
+  CMBS/AEB stream alive) is **not** implemented here. It needs the selective-MITM/fwd
+  work and a separate validation pass.
+- Closed course, no traffic. Keep the rollback path (`touch /data/slowsteer-rollback`) ready.
