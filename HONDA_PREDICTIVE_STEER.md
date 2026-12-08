@@ -107,6 +107,13 @@ injection had `=0`: the panda's counter rewrite did `out.data[4] = next_cnt << 4
 Fixed to preserve `0xC0` (TJA + haptic) and only replace the counter. This makes the TJA request
 consistent across both frames.
 
+### TJA bit gated to low speed
+
+The factory dash shows hollow lane lines below ~45 mph and solid at 45+, i.e. the camera has its own
+~45 mph LKAS gate. Running `STEER_DOWN_TO_ZERO` at highway made high speed feel less reliable than the
+pre-TJA build. The bit is now only asserted below 20 m/s (~45 mph); above that the car runs the
+normal radar-relay path (0c behavior).
+
 ### Counter parity: the EPS accepts only one parity
 
 Route `0000001f` (after the bit fix) showed a clean 50 % split: EPS active when the injected counter
