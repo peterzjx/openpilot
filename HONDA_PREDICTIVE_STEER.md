@@ -67,6 +67,21 @@ Test: if the radar's bus-1 frame flips to `request=1` below ~45 mph, the hand-of
 If it stays `0`, the radar has a hard speed gate and the next step is replacing/blocking the camera's
 frame at the radar input.
 
+## Route 0000001c/1d results — camera alignment does not work
+
+- `0000001c`: predictive build (`flags 68101`, `safety 512`) — EPS active ~1 %.
+- `0000001d`: camera-align build (`flags 133637`, `safety 0`) — the radar's bus-1 `0xE4` stayed
+  `request=0` on all 5,827 / 5,128 frames, EPS active **0 %**, steering angle frozen.
+
+The pinned bus-0 counter was `OUR-CAM = 3` (pinned to the *last seen* camera counter, one tick
+behind), but the decisive result is that the radar never relays regardless of counter. It is a hard
+low-speed LKAS gate.
+
+Conclusion: the **PT-bus bypass with the 1 ms post-radar delay + ramp fix** is the only mode with
+observed low-speed steering (segment `0000000c`: EPS 100 %, angle tracks the command at 14-26 mph).
+The TLX was reverted to `BOSCH_PT_STEER_BYPASS`; the camera-align code remains but is not enabled.
+Remaining limit is TLX EPS authority on sharp/high-torque inputs, not the counter.
+
 ## Enable / revert
 
 Predictive is selected per-platform by `HondaFlags.BOSCH_PT_STEER_PREDICTIVE` in
