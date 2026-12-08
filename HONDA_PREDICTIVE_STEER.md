@@ -51,6 +51,22 @@ radar's next slot instead.
 
 The proven param-256 path is unchanged apart from the 1 ms delay.
 
+## Camera counter alignment mode (route 0000001b follow-up)
+
+The predictive PT-bus mode still lost at low speed: the radar re-authors its bus-1 `0xE4` from the
+camera's bus-2 standby frame (`request=0`), and the EPS follows the radar. Route `0000001b` showed
+that at highway the radar relays openpilot's bus-0 frame when its counter matches the camera's
+(`OUR - CAM = 0`). This mode pins the bus-0 counter to the camera's:
+
+- `HondaFlags.BOSCH_CAMERA_STEER_ALIGN` (1 << 17), enabled on `ACURA_TLX_2G` in place of the PT flags.
+- `carstate.py` parses the camera's bus-2 `STEERING_CONTROL` counter.
+- `carcontroller.py` sends the bus-0 `STEERING_CONTROL` from a dedicated packer with that counter.
+- No bus-1 injection and no new safety param (stock `0xE4`-on-bus-0 TX rights only).
+
+Test: if the radar's bus-1 frame flips to `request=1` below ~45 mph, the hand-off is confirmed.
+If it stays `0`, the radar has a hard speed gate and the next step is replacing/blocking the camera's
+frame at the radar input.
+
 ## Enable / revert
 
 Predictive is selected per-platform by `HondaFlags.BOSCH_PT_STEER_PREDICTIVE` in
