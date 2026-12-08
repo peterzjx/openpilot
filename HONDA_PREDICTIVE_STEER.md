@@ -98,6 +98,15 @@ clean engaged low-speed window because the false fault aborted it.
 Test: low speed, engaged, hands off. If `STEER_CONTROL_ACTIVE=1` below ~15 mph with
 `STEER_DOWN_TO_ZERO=1`, TJA works. If it stays 0, this TLX EPS does not support low-speed TJA.
 
+### TJA bit was being clobbered by the PT-bypass counter stamp
+
+Route `0000001e` showed TJA does lift the floor (EPS 49 % at 10-15 mph, 80 % at 15-20), but the EPS
+alternated active/inactive every frame (avg run 1.37, counter parity bias). The frame dump showed our
+bus-0 frame with `STEER_DOWN_TO_ZERO=1` and the radar's forwarded frame with `=1`, but our bus-1
+injection had `=0`: the panda's counter rewrite did `out.data[4] = next_cnt << 4`, clearing bits 6-7.
+Fixed to preserve `0xC0` (TJA + haptic) and only replace the counter. This makes the TJA request
+consistent across both frames.
+
 ## Enable / revert
 
 Predictive is selected per-platform by `HondaFlags.BOSCH_PT_STEER_PREDICTIVE` in
