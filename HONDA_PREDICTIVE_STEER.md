@@ -107,6 +107,14 @@ injection had `=0`: the panda's counter rewrite did `out.data[4] = next_cnt << 4
 Fixed to preserve `0xC0` (TJA + haptic) and only replace the counter. This makes the TJA request
 consistent across both frames.
 
+### Counter parity: the EPS accepts only one parity
+
+Route `0000001f` (after the bit fix) showed a clean 50 % split: EPS active when the injected counter
+was odd, inactive when even. The firmware forced `radar + 1`, so half the frames were the wrong
+parity. The host `RadarSteerBypass` phase model already picks `+1` vs `+2` from EPS feedback; the
+firmware was overwriting it. Non-predictive mode now keeps the host's packed counter and checksum
+(only the predictive path still stamps `radar + 1`).
+
 ## Enable / revert
 
 Predictive is selected per-platform by `HondaFlags.BOSCH_PT_STEER_PREDICTIVE` in
