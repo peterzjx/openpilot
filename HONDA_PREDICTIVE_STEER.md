@@ -141,6 +141,15 @@ If it still carries `req=0`, the radar has a hard speed gate and this path is al
 does not depend on its input. MITM is a dead end on the TLX; the TLX was reverted to
 `BOSCH_TJA_CONTROL | BOSCH_PT_STEER_BYPASS`.
 
+## Default build + CONTROL_STATE = 2
+
+TLX is back to `BOSCH_ALT_RADAR | BOSCH_PT_STEER_BYPASS` (no TJA, no MITM, no camera-align). The host
+`RadarSteerBypass` counter is authoritative; the ramp fix and 1 ms post-radar PT injection remain.
+
+New experiment: the steering frames now send `CONTROL_STATE = 2` (`lka_active`) while active and `1`
+(`standby`) when not, instead of `0` (`init`). This tests whether the EPS grants a different authority
+map when the frame declares LKA active.
+
 ## Enable / revert
 
 Predictive is selected per-platform by `HondaFlags.BOSCH_PT_STEER_PREDICTIVE` in
