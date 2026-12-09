@@ -122,6 +122,20 @@ parity. The host `RadarSteerBypass` phase model already picks `+1` vs `+2` from 
 firmware was overwriting it. Non-predictive mode now keeps the host's packed counter and checksum
 (only the predictive path still stamps `radar + 1`).
 
+## Radar-input MITM
+
+The PT-bus injection always competes with the radar's `req=0` copy below ~45 mph. This mode uses the
+existing camera harness instead: while openpilot is laterally active, the panda drops the camera's
+`0xE4` from bus 2 -> bus 0 (safety forward hook), so the radar only sees and re-authors openpilot's
+bus-0 `STEERING_CONTROL`. No bus-1 injection and no new TX rights.
+
+- `HondaFlags.BOSCH_RADAR_INPUT_MITM` (1 << 18), safety param 1024.
+- `honda_bosch_fwd_hook` blocks `(bus_num == 2, addr == 0xE4)` while `controls_allowed_lateral`.
+- TLX flags: `BOSCH_ALT_RADAR | BOSCH_TJA_CONTROL | BOSCH_RADAR_INPUT_MITM`.
+
+If the radar relays our `req=1` below 45 mph, bus 1 carries one clean frame and the 50% race disappears.
+If it still carries `req=0`, the radar has a hard speed gate and this path is also closed.
+
 ## Enable / revert
 
 Predictive is selected per-platform by `HondaFlags.BOSCH_PT_STEER_PREDICTIVE` in
