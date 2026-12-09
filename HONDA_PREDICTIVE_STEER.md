@@ -136,6 +136,11 @@ bus-0 `STEERING_CONTROL`. No bus-1 injection and no new TX rights.
 If the radar relays our `req=1` below 45 mph, bus 1 carries one clean frame and the 50% race disappears.
 If it still carries `req=0`, the radar has a hard speed gate and this path is also closed.
 
+**Result (route `00000024`):** with the camera's `0xE4` blocked, the radar still output `req=0` on all
+5,837/6,000 bus-1 frames and EPS stayed at 0 %, with no fault. The gate is internal to the radar and
+does not depend on its input. MITM is a dead end on the TLX; the TLX was reverted to
+`BOSCH_TJA_CONTROL | BOSCH_PT_STEER_BYPASS`.
+
 ## Enable / revert
 
 Predictive is selected per-platform by `HondaFlags.BOSCH_PT_STEER_PREDICTIVE` in
